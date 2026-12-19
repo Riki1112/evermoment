@@ -1,7 +1,7 @@
 # Multi-stage build for Laravel 11 with MySQL support on Railway
 
 # Stage 1: Build stage
-FROM php:8.1-fpm-alpine as builder
+FROM php:8.4-fpm-alpine as builder
 
 # Install system dependencies
 RUN apk add --no-cache \
@@ -10,6 +10,7 @@ RUN apk add --no-cache \
     libjpeg-turbo-dev \
     libpng-dev \
     libzip-dev \
+    zlib-dev \
     postgresql-dev \
     mysql-client \
     git \
@@ -20,15 +21,9 @@ RUN apk add --no-cache \
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg && \
     docker-php-ext-install -j$(nproc) \
     gd \
-    pdo \
     pdo_mysql \
     zip \
-    bcmath \
-    ctype \
-    json \
-    tokenizer \
-    xml \
-    mbstring
+    bcmath
 
 # Install Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
@@ -37,16 +32,16 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 WORKDIR /app
 
 # Copy project files
-COPY . .
+COPY evermoment/ .
 
 # Install PHP dependencies
 RUN composer install --no-dev --optimize-autoloader --no-interaction
 
 # Install Node dependencies and build assets
-RUN npm ci && npm run build
+RUN npm install && npm run build
 
 # Stage 2: Runtime stage
-FROM php:8.1-fpm-alpine
+FROM php:8.4-fpm-alpine
 
 # Install runtime dependencies only
 RUN apk add --no-cache \
@@ -60,19 +55,9 @@ RUN apk add --no-cache \
     supervisor \
     curl
 
-# Install PHP extensions for MySQL
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg && \
-    docker-php-ext-install -j$(nproc) \
-    gd \
-    pdo \
-    pdo_mysql \
-    zip \
-    bcmath \
-    ctype \
-    json \
-    tokenizer \
-    xml \
-    mbstring
+# PHP extensions are compiled in the builder stage
+COPY --from=builder /usr/local/lib/php/extensions /usr/local/lib/php/extensions
+COPY --from=builder /usr/local/etc/php/conf.d /usr/local/etc/php/conf.d
 
 # Set working directory
 WORKDIR /app
